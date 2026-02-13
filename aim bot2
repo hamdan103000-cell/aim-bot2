@@ -1,0 +1,211 @@
+--[[
+    Script Name: OLD GANG SCRIPT
+    - Colors: FOV Circle & ESP Text (White)
+    - Wall Lock: Enabled (Locks through walls)
+    - ESP Color: Red (Enemies) / Blue (Whitelisted)
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- الإعدادات
+local aimbotEnabled = false
+local showFOV = true
+local aimbotFOV = 150
+local ESP_Enabled = true
+local GUIOpen = true
+local holdingRightClick = false
+local Whitelist = {}
+
+--- الواجهة (GUI) ---
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "OldGang_GUI"
+GUI.ResetOnSpawn = false
+GUI.Parent = game.CoreGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 260, 0, 400)
+Frame.Position = UDim2.new(0.5, -130, 0.5, -200)
+Frame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true
+Frame.Parent = GUI
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 10)
+Corner.Parent = Frame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 45)
+Title.BackgroundTransparency = 1
+Title.Text = "OLD GANG SCRIPT"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 18
+Title.Parent = Frame
+
+local function CreateButton(text, pos, callback)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -30, 0, 40)
+    btn.Position = UDim2.new(0, 15, 0, pos)
+    btn.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.Font = Enum.Font.GothamMedium
+    btn.TextSize = 14
+    btn.Parent = Frame
+    
+    local bCorner = Instance.new("UICorner")
+    bCorner.CornerRadius = UDim.new(0, 8)
+    bCorner.Parent = btn
+    
+    btn.MouseButton1Click:Connect(function()
+        callback(btn)
+    end)
+    return btn
+end
+
+local function CleanAllESP()
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player.Character then
+            local highlight = player.Character:FindFirstChild("ESPHighlight")
+            local text = player.Character:FindFirstChild("ESPText")
+            if highlight then highlight:Destroy() end
+            if text then text:Destroy() end
+        end
+    end
+end
+
+-- أزرار التحكم
+local aimBtn = CreateButton("Aimbot: OFF", 60, function() aimbotEnabled = not aimbotEnabled end)
+local fovBtn = CreateButton("FOV Circle: ON", 110, function() showFOV = not showFOV end)
+local fovSizeBtn = CreateButton("FOV Size: " .. aimbotFOV, 160, function()
+    aimbotFOV = aimbotFOV + 50
+    if aimbotFOV > 600 then aimbotFOV = 50 end
+end)
+
+local espToggleBtn = CreateButton("Red Body ESP: ON", 210, function() 
+    ESP_Enabled = not ESP_Enabled 
+    if not ESP_Enabled then CleanAllESP() end
+end)
+
+local whitelistBtn = CreateButton("Whitelist Nearest", 260, function()
+    local target = getClosestPlayer(true)
+    if target then
+        Whitelist[target.UserId] = not Whitelist[target.UserId]
+    end
+end)
+
+local clearWhitelistBtn = CreateButton("Clear Whitelist", 310, function() Whitelist = {} end)
+
+--- دائرة FOV بيضاء ---
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Color = Color3.fromRGB(255, 255, 255)
+FOVCircle.Thickness = 1
+FOVCircle.Transparency = 0.8
+FOVCircle.Visible = false
+
+-- تم إزالة فحص الجدران للسماح بالتشبيك من خلفها
+function getClosestPlayer(ignoreWhitelist)
+    local closest, distance = nil, math.huge
+    for _, player in ipairs(Players:GetPlayers()) do
+        local isWhitelisted = Whitelist[player.UserId]
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Head") then
+            if ignoreWhitelist or not isWhitelisted then
+                local pos, onscreen = Camera:WorldToViewportPoint(player.Character.Head.Position)
+                -- نتحقق فقط إذا كان اللاعب داخل الـ FOV، ولا نتحقق من الجدران
+                local diff = (Vector2.new(pos.X, pos.Y) - Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)).Magnitude
+                if diff < distance and diff < aimbotFOV then
+                    closest = player
+                    distance = diff
+                end
+            end
+        end
+    end
+    return closest
+end
+
+UserInputService.InputBegan:Connect(function(input)
+    if input.KeyCode == Enum.KeyCode.RightShift then
+        GUIOpen = not GUIOpen
+        GUI.Enabled = GUIOpen
+    elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+        holdingRightClick = true
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton2 then
+        holdingRightClick = false
+    end
+end)
+
+--- الحلقة الرئيسية ---
+RunService.RenderStepped:Connect(function()
+    aimBtn.Text = "Aimbot: " .. (aimbotEnabled and "ON" or "OFF")
+    fovBtn.Text = "FOV: " .. (showFOV and "Visible" or "Hidden")
+    fovSizeBtn.Text = "Size: " .. aimbotFOV
+    espToggleBtn.Text = "Red Body ESP: " .. (ESP_Enabled and "ON" or "OFF")
+
+    FOVCircle.Position = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    FOVCircle.Radius = aimbotFOV
+    FOVCircle.Visible = showFOV and GUIOpen
+
+    if aimbotEnabled and holdingRightClick then
+        local target = getClosestPlayer(false)
+        if target and target.Character and target.Character:FindFirstChild("Head") then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, target.Character.Head.Position)
+        end
+    end
+
+    if ESP_Enabled then
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character then
+                local char = player.Character
+                local isWhitelisted = Whitelist[player.UserId]
+                
+                local highlight = char:FindFirstChild("ESPHighlight")
+                if not highlight then
+                    highlight = Instance.new("Highlight")
+                    highlight.Name = "ESPHighlight"
+                    highlight.Parent = char
+                end
+                
+                highlight.FillColor = isWhitelisted and Color3.fromRGB(0, 150, 255) or Color3.fromRGB(255, 0, 0)
+                highlight.FillTransparency = 0.4
+                highlight.OutlineTransparency = 0
+                
+                local textGui = char:FindFirstChild("ESPText")
+                if not textGui then
+                    textGui = Instance.new("BillboardGui")
+                    textGui.Name = "ESPText"
+                    textGui.Size = UDim2.new(0, 150, 0, 40)
+                    textGui.AlwaysOnTop = true
+                    textGui.Adornee = char:FindFirstChild("HumanoidRootPart")
+                    textGui.ExtentsOffset = Vector3.new(0, 3.5, 0)
+                    textGui.Parent = char
+                    
+                    local label = Instance.new("TextLabel")
+                    label.Size = UDim2.new(1, 0, 1, 0)
+                    label.BackgroundTransparency = 1
+                    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+                    label.Font = Enum.Font.GothamMedium
+                    label.TextSize = 9
+                    label.TextStrokeTransparency = 0.5
+                    label.Parent = textGui
+                end
+
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    local hp = math.floor(hum.Health)
+                    local dist = math.floor((char.HumanoidRootPart.Position - Camera.CFrame.Position).Magnitude)
+                    textGui.TextLabel.Text = string.format("%s%s\n[%d HP] [%dm]", (isWhitelisted and "[SAFE] " or ""), player.Name, hp, dist)
+                end
+            end
+        end
+    end
+end)
